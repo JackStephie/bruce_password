@@ -1,0 +1,5 @@
+=== admin:admin123 ===
+HTTP 200 http://127.0.0.1:8920/store/passport/login
+权限: 普通
+{"code": 1, "msg": "登录成功", "url": "index.php?s=/store/index/index", "data": []}
+

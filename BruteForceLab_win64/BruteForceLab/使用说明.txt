@@ -1,0 +1,354 @@
+登录口令测试工具（Windows 图形版）
+==================================
+
+仅限你拥有，或已获得明确书面授权的系统。请勿用于未授权测试。
+
+一、运行
+--------
+双击 BruteForceLab.exe。
+注意：必须和 _internal 文件夹放在一起，不能只复制 exe。
+如果 Windows 提示"已保护你的电脑"，点"更多信息"→"仍要运行"。
+
+二、填写登录地址
+----------------
+在顶部"登录地址"填完整 URL，例如：
+    http://127.0.0.1:8900/login
+    https://你的测试站/login
+
+字段名以浏览器 F12 → Network → Form Data 为准，默认 username / password。
+
+三、判断是否成功
+----------------
+最常用：在"失败标志文本"填登录失败页面上的固定文字，例如：
+    用户名或密码错误
+    Invalid credentials
+
+也可以填"成功标志文本"或"成功 URL 包含"。
+
+如果站点成功和失败都返回 200（很多前后端分离的站点都这样），文本判据会失效，
+改用下面几项，误报最少：
+  * "成功 JSON 字段"：例如 code=0、data.success=true（支持 a.b.c 路径）
+  * "失败 JSON 字段"：例如 code=1001、success=false（支持 a.b.c 路径）
+      命中就一定判失败，优先级比成功判据高；只填它时，JSON 里该字段值不同
+      就反推成功。适合"失败长什么样"更好描述的接口。
+      开跑前会先用随机凭据核对这个字段，填反了（比如把 msg=登录成功
+      填成失败判据）会直接报错停下，避免把失败组合全报成命中。
+      如果这个站对"用户不存在"和"密码错误"返回不同的 code，这个自检会误伤：
+      勾选"跳过失败 JSON 字段自检"就能按你填的 code 直接跑（填反了不再提醒）。
+  * "成功 URL（复验）"：登录后才能访问的地址，例如 /api/me、/user/info
+
+如果登录接口本身不返回 JSON，但登录成功后跳转到的地址会返回，就这样填：
+  * "成功 URL（复验）"：https://你的站/api/me
+  * "复验 JSON 字段"：code=0
+  工具每试一组就会带着这一组的 Cookie 去请求那个地址，
+  返回 {"code":0} 判成功，{"code":401} 判失败。其余判据可以全部留空。
+
+还可以勾选"命中后用随机凭据做基线比对"，把"永远返回同一页"的站点挡掉。
+
+注意：工具每次尝试都会清空 Cookie，保证各组互不影响；否则一旦某组登录成功，
+后续组合都会带着已登录的会话，被全部误判成命中。
+
+四、开始
+--------
+1. 选择用户名字典和密码字典（内置了演示字典）。
+2. 勾选"我确认：只测试我拥有，或已获得明确书面授权的系统"。
+3. 点"开始测试"。
+
+如果想先确认"这个地址到底是不是登录接口"，点底部的"诊断接口"：
+它会用三组明显错误的凭据各打一次，把状态码、字节数、sha1、Cookie、类型列出来，
+并给出结论。例如：
+  * "响应里出现了失败提示" → 服务端在校验口令，可以继续
+  * "三组响应完全一致且没有 Cookie/跳转/失败提示" → 该接口很可能不校验口令
+  * "响应是 JSONP 包裹" → JSON 字段判据（成功/失败）都会失效
+  * "返回带密码框的登录页 HTML" → 你把页面地址当成了接口地址
+
+五、公网靶场
+------------
+默认只允许 127.0.0.1 / 内网地址。
+如果目标是你拥有或平台明确授权的公网靶场：
+  打开"高级选项" → 最上方"公网靶场" → 勾选"允许公网目标"。
+高级选项内容较多时，用右侧滚动条或鼠标滚轮向下看。
+
+六、本地自测
+------------
+点"启动演示靶场"，程序会自动：
+  * 在 127.0.0.1 启动一个演示登录站
+  * 填入登录地址、失败标志、CSRF 字段
+然后勾选授权确认，点"开始测试"即可。
+
+演示账号（角色用来演示"能登录 ≠ 有权限"）：
+  admin / admin123        管理员
+  alice / Summer2024!     管理员
+  bob   / password        普通用户
+  test  / test            普通用户
+
+想看"文本判据失效"的例子：靶场启动后点底部"示例 ▾"→"JSON 接口"，
+地址会变成 /api/login，成功判据是 code=0、失败判据是 code=1001，
+并复验 /api/me。这个接口成功和失败都返回 200，正文里没有"登录成功"四个字。
+
+靶场全部地址（默认 http://127.0.0.1:8900）：
+  GET  /login             登录表单页（带 CSRF），浏览器打开看
+  POST /login             表单登录：成功 303 跳 /welcome；失败 200
+  GET  /welcome           登录后才能看，显示用户名和角色
+  GET  /admin             只有管理员能看；普通用户 403
+  GET  /profile           登录后的个人主页：显示/编辑个性签名和审核状态
+  POST /profile/sig       保存签名（保存后状态=待审核；清空=删除）
+  GET  /admin/review      管理员审核页：通过/驳回签名；普通用户 403
+  POST /admin/review      管理员提交审核结果（通过/驳回）
+  GET  /logout            退出登录
+  GET  /api               弹窗示例页（前端 fetch + alert）
+  POST /api/login         JSON 登录：成功失败都 200，只有 code 不同
+  GET  /api/me            会话复验：{"code":0,...} 或 {"code":401}
+  GET  /api/admin/users   管理员检测：200 / 普通用户 403
+  GET  /decoy/login       诱饵页：永远 200 + 成功页外观，但不建会话
+  POST /decoy/login       同上（POST 版）
+
+  前端鉴权示例（服务端不下发任何会话）：
+  GET  /spa               前端登录页，JS 判 code===0 后写 localStorage
+  GET  /spa/app           控制台页；服务端从不判断，登录态只在浏览器里
+  POST /spa/api/login     只回 {"code":0} / {"code":1001}，没有 Set-Cookie
+  GET  /spa/api/users     数据接口：不登录也返回 code=0 + 5 条员工资料
+  GET  /spa/api/profile?uid=1001   不登录也能读任意用户（uid 可枚举）
+
+在工具里对应：
+  登录地址         /login（表单模式）或 /api/login（JSON 模式）
+  CSRF 字段        csrf_token（只有 /login 需要；没有就留空）
+  成功 URL（复验） /api/me
+  管理员检测 URL   /api/admin/users
+
+  "成功 URL（复验）"和"管理员检测 URL"都可以只写路径，
+  例如 /api/me、/welcome，程序会按登录地址的协议和主机自动补全。
+
+关于 CSRF：
+  有些页面没有 csrf token，这是正常的（JSON 接口、Bearer 认证、
+  SameSite Cookie、App 接口等都不需要）。
+  * 页面没有 token：CSRF 字段直接留空，工具照常提交。
+  * 你不确定：先点"诊断接口"，它会告诉你页面里有哪些隐藏字段。
+  * 填了字段名但页面没有：工具会自动改成不带 token 继续跑，
+    并在日志里提醒一次，不会卡死。
+
+七、权限识别（这个账号是不是管理员）
+------------------------------------
+在"管理员检测 URL"填一个只有管理员能访问的地址，例如：
+    http://127.0.0.1:8900/api/admin/users
+可选在"管理员 JSON 字段"填 code=0。
+命中后会带着该账号的会话去访问这个地址：
+  * 返回 403        → 普通用户
+  * 返回 200 且 code=0 → 管理员
+结果表的"权限"列会标出来，结果文件里管理员那行带 [admin] 后缀。
+靶场里 admin、alice 会标成管理员，bob、test 是普通用户。
+
+八、结果
+--------
+命中的"用户名:密码"会写入"高级选项"里设置的结果文件，默认是
+exe 同目录的 found.txt。
+
+九、其他
+--------
+高级选项里可以设置 CSRF 字段、附加表单字段、超时、间隔、是否找全部组合。
+默认只允许本机/内网地址；公网目标需要手动勾选并再次确认。
+
+十、手把手：测 /api 这套 JSON 接口
+----------------------------------
+先分清两个地址：
+    http://127.0.0.1:8900/api        一个网页，用来在浏览器里看"弹窗"效果
+    http://127.0.0.1:8900/api/login  登录接口（POST 用户名密码）← 工具填这个
+
+步骤：
+  1. 双击 BruteForceLab.exe
+  2. 点左下角"启动演示靶场"，等状态变成"靶场 8900 · 运行中"
+  3. 点底部"示例 ▾"→"JSON 接口"，下面这些会自动填好：
+       登录地址         http://127.0.0.1:8900/api/login
+       请求方式         POST
+       用户名字段       username
+       密码字段         password
+       成功 JSON 字段   code=0
+       失败 JSON 字段   code=1001
+       成功 URL（复验） http://127.0.0.1:8900/api/me
+       管理员检测 URL   http://127.0.0.1:8900/api/admin/users
+       管理员 JSON 字段 code=0
+       基线比对         已勾选
+  4. 勾选"我确认：只测试我拥有，或已获得明确书面授权的系统"
+  5. 点"开始测试"，程序会切到"运行日志"页
+  6. 等它跑完：5 个用户名 × 6 个密码 = 30 次尝试
+
+预期结果：命中 4 组，其中管理员 2 组
+     admin  / admin123        管理员
+     alice  / Summer2024!     管理员
+     bob    / password        普通
+     test   / test            普通
+结果文件：exe 同目录 found.txt，管理员那行带 [admin]
+复核文件：exe 同目录 hits_debug.log
+
+手动验证命中的真伪（PowerShell）：
+     curl.exe -s -X POST -d "username=admin&password=admin123" http://127.0.0.1:8900/api/login
+     curl.exe -s -c ck.txt -X POST -d "username=admin&password=admin123" http://127.0.0.1:8900/api/login
+     curl.exe -s -b ck.txt http://127.0.0.1:8900/api/admin/users     # 管理员 → 200
+     （把 admin 换成 bob/password 再试最后一条 → 403）
+
+跑出 0 命中时先看这三点：
+  * 登录地址是不是写成了 /api（少了 /login）
+  * 成功/失败 JSON 字段是不是 code=0 / code=1001（不是 success=1 之类）
+  * 靶场状态是不是"运行中"
+
+命令行等价写法（不用开界面）：
+     python bruteforce.py --url http://127.0.0.1:8900/api/login ^
+       --users wordlists/users.txt --passwords wordlists/passwords.txt ^
+       --success-json code=0 ^
+       --fail-json code=1001 ^
+       --verify-url http://127.0.0.1:8900/api/me ^
+       --admin-url http://127.0.0.1:8900/api/admin/users --admin-json code=0 ^
+       --all
+
+十一、前端鉴权：code=0 不是鉴权
+------------------------------
+靶场的 /spa 这套演示"登录态只存在前端"：
+  * 登录接口只回 {"code":0}，既不下发 Cookie，也不记录会话
+  * 页面拿到 code===0 就把用户信息写进 localStorage
+  * 数据接口 /spa/api/users 压根不检查会话
+
+于是有三条路，都不需要正确口令：
+  1. 用代理把失败响应 {"code":1001} 改成 {"code":0}，前端就认为登录成功
+  2. F12 → Console：localStorage.setItem('lab.auth','{}')，刷新 /spa/app
+  3. 直接访问 http://127.0.0.1:8900/spa/api/users —— 不登录也返回全部资料
+
+工具里怎么验证：
+  1. 启动演示靶场
+  2. 点底部"示例 ▾"→"前端鉴权"，会自动填好：
+       登录地址          http://127.0.0.1:8900/spa/api/login
+       成功 JSON 字段    code=0
+       失败 JSON 字段    code=1001
+       成功 URL（复验）  留空（这个场景没有会话，填了会把命中全压掉）
+       未授权检测 URL    http://127.0.0.1:8900/spa/api/users
+       未授权 JSON 字段  code=0
+  3. 勾选授权确认 → 点"开始测试"
+  4. 先看日志最上面几行：
+       未授权检测：…/spa/api/users（不带任何 Cookie、不带口令）
+       响应：HTTP 200，578 字节，code=0，返回 5 条记录
+       [!] 未授权访问成功：没有任何凭据也拿到了数据。
+     这就是结论：不用口令、不用后台账号，数据已经到手。
+  5. 后面命中 4 组口令，只是顺带说明口令本身也弱
+
+未授权检测填"登录后才能看"的页面（比如 /welcome、/admin）也没问题：
+不填"未授权 JSON 字段"时，工具会自动识别三种受保护特征——
+  * 被 401/403 拒绝
+  * 被 303 踢回 /login（日志里会显示"被重定向到 …"）
+  * 返回内容本身就是登录页 / 带"请先登录"
+这些情况判"要求登录态"，不会误报成"未授权访问成功"。
+
+修复要点：
+  * 登录成功后由服务端建立会话（Cookie/Token + 服务端存储），前端只负责展示
+  * 每个数据接口都校验会话和权限，不能只靠前端 hidden / localStorage
+  * 按 uid 取数据时要校验"这个 uid 是不是当前登录人"
+
+命令行等价写法：
+     python bruteforce.py --url http://127.0.0.1:8900/spa/api/login ^
+       --users wordlists/users.txt --passwords wordlists/passwords.txt ^
+       --success-json code=0 ^
+       --unauth-url http://127.0.0.1:8900/spa/api/users --unauth-json code=0
+
+十二、图片验证码（可选，没有就留空）
+------------------------------------
+有验证码的站点，"高级选项 → 图片验证码"填两项：
+    图片地址    http://127.0.0.1:8900/captcha/image
+    字段名      captcha
+然后二选一：
+    * 识别命令：每试一组自动跑一次，命令里用 {image} 表示图片路径，
+      识别结果打印到标准输出第一行，例如：
+          python 你的识别脚本.py "{image}"
+    * 手动输入：勾上后每组弹窗显示图片，你输入验证码。
+没有验证码的站点：这一块整块留空，其它流程完全不变。
+
+注意：
+  * 验证码和 Cookie 会话绑定，工具每次尝试都用同一个会话先取图再提交。
+  * 识别错一次（页面提示"验证码错误"）只算这一组失败，会继续下一组。
+  * 手动模式每组都要输入，建议配小字典；批量跑请用识别命令。
+
+靶场体验：启动演示靶场后点底部"示例 ▾"→"图片验证码"，
+会自动填好 /captcha/login 和 /captcha/image（默认手动输入）。
+命令行等价写法：
+     python bruteforce.py --url http://127.0.0.1:8900/captcha/login ^
+       --users wordlists/users.txt --passwords wordlists/passwords.txt ^
+       --captcha-url http://127.0.0.1:8900/captcha/image --captcha-field captcha ^
+       --captcha-manual --fail-text "用户名或密码错误"
+
+提醒：验证码只用来验证你自己的防护是否有效，别拿它测别人的站点。
+
+
+十三、HTTPS 证书报错（CERTIFICATE_VERIFY_FAILED）
+------------------------------------------------
+报错里出现 Hostname mismatch / CERTIFICATE_VERIFY_FAILED，说明 TLS 握手就失败了，
+请求根本没发出去，所以一次口令都没试到，跟登录判据无关：
+  * Hostname mismatch：证书和访问的主机名不一致。最常见是用 IP 访问
+    （https://192.168.1.10/login），而证书签给的是域名。
+  * 只有 CERTIFICATE_VERIFY_FAILED：自签名 / 内部 CA，或证书过期。
+处理顺序：
+  1. 改用证书里写的域名访问，别用 IP。
+  2. 内部 CA 的站点：把根证书装进 Windows 的"受信任的根证书颁发机构"，
+     Python 会读系统证书库，装完不用改工具。
+  3. 自签名 / 域名对不上的授权靶场：高级选项 → 请求参数 →
+     勾选"跳过 HTTPS 证书校验"，或命令行加 --insecure（等价 curl -k）。
+     工具会打印警告，仅限自测环境使用。
+生产环境不要关证书校验，那是防中间人劫持的最后一道。
+
+十四、商城后台风格（嵌套字段 + AJAX 头 + 会话）
+------------------------------------------------
+有些 PHP 商城后台的登录接口不是普通表单：
+  * 字段名是嵌套的：User[user_name]、User[password]
+  * 只接受 AJAX 请求，要求 X-Requested-With: XMLHttpRequest
+  * 登录前必须先打开登录页，服务端才种下 PHPSESSID 会话
+  * 成功 {"code":1,"msg":"登录成功"}，失败 {"code":0,...}
+
+工具里对应三处：
+  1. 用户名字段 / 密码字段：原样填 User[user_name] / User[password]
+  2. 高级选项 → 附加请求头：
+         X-Requested-With: XMLHttpRequest
+  3. 高级选项 → 预访问地址：
+         http://127.0.0.1:8900/store      （填登录页地址）
+判据填：成功 JSON 字段 code=1，失败 JSON 字段 code=0。
+
+靶场内置了同结构示例 /store + /store/passport/login，
+点底部"示例 ▾"→"商城后台"可以一键填好上述配置。
+
+命令行等价写法：
+     python bruteforce.py --url http://127.0.0.1:8900/store/passport/login ^
+       --users wordlists/users.txt --passwords wordlists/passwords.txt ^
+       --user-field "User[user_name]" --pass-field "User[password]" ^
+       --header "X-Requested-With: XMLHttpRequest" ^
+       --warmup-url http://127.0.0.1:8900/store ^
+       --success-json code=1 --fail-json code=0
+
+提醒：这套配置只用于你自己的系统；公网真实站点请先确认授权，
+不要在生产环境做口令爆破。
+
+十五、个人主页与签名审核（教学示例）
+------------------------------------
+普通用户登录后多了一个个人主页，用来演示“用户提交内容 → 管理员审核”的流程。
+
+相关地址（默认 http://127.0.0.1:8900）：
+  GET  /profile        个人主页：账号、角色、个性签名、审核状态、编辑框
+  POST /profile/sig    保存签名（表单字段 sig + csrf_token）
+  GET  /admin/review   管理员审核页：列出所有账号的签名，带“通过/驳回”按钮
+  POST /admin/review   管理员提交审核结果（字段 user、action、csrf_token）
+
+体验步骤：
+  1. 用普通用户登录（bob/password 或 test/test），打开 /profile
+  2. 在“个性签名”里写内容，点“保存签名”
+  3. 状态变成“待审核”
+  4. 退出，用 admin/admin123 登录，进“管理后台”→“签名审核”
+  5. 点“通过”，再用普通用户打开 /profile，状态显示“已通过”
+
+说明：
+  * 每次修改签名都会重新进入“待审核”，需要管理员再确认一次；
+  * 清空签名等于删除，状态回到“未设置”；
+  * 普通用户访问 /admin/review 会得到 403；未登录访问 /profile 会跳登录页；
+  * 个人主页和审核页都带 csrf_token，提交时和登录一样要带上。
+
+关于“签名 XSS”演示（只影响源码启动方式）：
+  GUI 的“启动演示靶场”默认对签名做 HTML 转义，审核页显示的是普通文本。
+  如果想演示“存储型 XSS → 管理员审核时执行”，用源码启动靶场并加参数：
+
+      python demo_server.py --port 8900 --unsafe-signature
+
+  此时 /admin/review 会故意不转义签名（页面顶部有“教学模式”提示），
+  仅供本地教学环境使用，不要把这个参数带到任何真实系统。

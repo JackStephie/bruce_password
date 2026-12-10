@@ -1,0 +1,4 @@
+admin:admin123
+alice:Summer2024!
+bob:password
+test:test
